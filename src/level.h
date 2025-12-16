@@ -4,6 +4,7 @@
 #include "game.h"
 
 #include "raylib.h"
+#include "state.h"
 
 #include <cstddef>
 
@@ -11,7 +12,7 @@ inline level current_level;
 inline size_t current_level_blocks;
 inline size_t current_level_index = 0;
 
-void load_level(int offset = 0);
+void load_level(GameState &state, int offset = 0);
 void unload_level();
 
 bool is_inside_level(int row, int column);

@@ -1,20 +1,20 @@
 #include "level.h"
 
+#include "paddle.h"
 #include "ball.h"
 #include "game.h"
 #include "graphics.h"
-#include "paddle.h"
 
 #include "raylib.h"
 
 char* current_level_data;
 
-void load_level(const int offset)
+void load_level(GameState &state, const int offset)
 {
     current_level_index += offset;
 
     if (current_level_index >= level_count) {
-        game_state = victory_state;
+        state.current_state = State::VICTORY_STATE;
         ClearBackground(BLACK);
         init_victory_menu();
         current_level_index = 0;
@@ -36,7 +36,7 @@ void load_level(const int offset)
     }
     current_level = { rows, columns, current_level_data };
 
-    spawn_ball();
+    spawn_ball(state);
     spawn_paddle();
 
     derive_graphics_metrics();

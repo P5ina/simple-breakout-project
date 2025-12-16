@@ -117,3 +117,6 @@ fabric.properties
 *.out
 *.app
 breakout
+
+# MacOS
+.DS_Store

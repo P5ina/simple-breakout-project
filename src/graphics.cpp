@@ -1,11 +1,11 @@
 #include "graphics.h"
 
-#include "assets.h"
-#include "ball.h"
 #include "level.h"
 #include "paddle.h"
+#include "assets.h"
 
 #include "raylib.h"
+#include "state.h"
 
 #include <cmath>
 #include <iostream>
@@ -17,7 +17,7 @@ struct Text {
     float size = 32.0f;
     Color color = WHITE;
     float spacing = 4.0f;
-    Font* font = nullptr;
+    Font font;
 };
 
 constexpr float cell_scale = 0.6f;
@@ -36,8 +36,6 @@ Vector2 shift_to_center;
 Vector2 victory_balls_pos[victory_balls_count];
 Vector2 victory_balls_vel[victory_balls_count];
 
-size_t game_frame = 0;
-
 void draw_image(const Texture2D& image, const float x, const float y, const float width, const float height)
 {
     const Rectangle source = { 0.0f, 0.0f, static_cast<float>(image.width), static_cast<float>(image.height) };
@@ -50,39 +48,14 @@ void draw_image(const Texture2D& image, const float x, const float y, const floa
     draw_image(image, x, y, size, size);
 }
 
-void draw_sprite(sprite& sprite, const float x, const float y, const float width, const float height)
-{
-    draw_image(sprite.frames[sprite.frame_index], x, y, width, height);
-
-    if (sprite.prev_game_frame == game_frame) {
-        return;
-    }
-    if (sprite.frames_skipped < sprite.frames_to_skip) {
-        ++sprite.frames_skipped;
-    } else {
-        sprite.frames_skipped = 0;
-
-        ++sprite.frame_index;
-        if (sprite.frame_index >= sprite.frame_count) {
-            sprite.frame_index = sprite.loop ? 0 : sprite.frame_count - 1;
-        }
-    }
-    sprite.prev_game_frame = game_frame;
-}
-
-void draw_sprite(sprite& sprite, const float x, const float y, const float size)
-{
-    draw_sprite(sprite, x, y, size, size);
-}
-
 void draw_text(const Text& text)
 {
-    const auto [x, y] = MeasureTextEx(*text.font, text.str.c_str(), text.size * screen_scale, text.spacing);
+    const auto [x, y] = MeasureTextEx(text.font, text.str.c_str(), text.size * screen_scale, text.spacing);
     const Vector2 pos = {
         screen_size.x * text.position.x - 0.5f * x,
         screen_size.y * text.position.y - 0.5f * y
     };
-    DrawTextEx(*text.font, text.str.c_str(), pos, y, text.spacing, text.color);
+    DrawTextEx(text.font, text.str.c_str(), pos, y, text.spacing, text.color);
 }
 
 void derive_graphics_metrics()
@@ -101,7 +74,7 @@ void derive_graphics_metrics()
     };
 }
 
-void draw_menu()
+void draw_menu(const Assets &assets)
 {
     ClearBackground(BLACK);
 
@@ -111,7 +84,7 @@ void draw_menu()
         200.0f,
         RED,
         4.0f,
-        &menu_font
+        assets.menu_font
     };
     draw_text(game_title);
 
@@ -121,12 +94,12 @@ void draw_menu()
         32.0f,
         WHITE,
         4.0f,
-        &menu_font
+        assets.menu_font
     };
     draw_text(game_subtitle);
 }
 
-void draw_ui()
+void draw_ui(const Assets &assets)
 {
     const Text level_counter = {
         "LEVEL " + std::to_string(current_level_index + 1) + " OUT OF " + std::to_string(level_count),
@@ -134,7 +107,7 @@ void draw_ui()
         48.0f,
         WHITE,
         4.0f,
-        &menu_font
+        assets.menu_font
     };
     draw_text(level_counter);
 
@@ -144,12 +117,12 @@ void draw_ui()
         48.0f,
         WHITE,
         4.0f,
-        &menu_font
+        assets.menu_font
     };
     draw_text(boxes_remaining);
 }
 
-void draw_level()
+void draw_level(const Assets &assets)
 {
     ClearBackground(BLACK);
 
@@ -161,10 +134,10 @@ void draw_level()
 
             switch (data) {
             case WALL:
-                draw_image(wall_texture, texture_x_pos, texture_y_pos, cell_size);
+                draw_image(assets.wall_texture, texture_x_pos, texture_y_pos, cell_size);
                 break;
             case BLOCKS:
-                draw_image(block_texture, texture_x_pos, texture_y_pos, cell_size);
+                draw_image(assets.block_texture, texture_x_pos, texture_y_pos, cell_size);
                 break;
             default:;
             }
@@ -172,21 +145,43 @@ void draw_level()
     }
 }
 
-void draw_paddle()
+void draw_paddle(const Assets &assets)
 {
     const float texture_x_pos = shift_to_center.x + paddle_pos.x * cell_size;
     const float texture_y_pos = shift_to_center.y + paddle_pos.y * cell_size;
-    draw_image(paddle_texture, texture_x_pos, texture_y_pos, paddle_size.x * cell_size, paddle_size.y * cell_size);
+    draw_image(assets.paddle_texture, texture_x_pos, texture_y_pos, paddle_size.x * cell_size, paddle_size.y * cell_size);
 }
 
-void draw_ball()
+void draw_ball(const GameState &state, Assets &assets)
 {
-    const float texture_x_pos = shift_to_center.x + ball_pos.x * cell_size;
-    const float texture_y_pos = shift_to_center.y + ball_pos.y * cell_size;
-    draw_sprite(ball_sprite, texture_x_pos, texture_y_pos, cell_size);
+    const float dest_x = shift_to_center.x + state.ball_pos.x * cell_size;
+    const float dest_y = shift_to_center.y + state.ball_pos.y * cell_size;
+
+    assets.ball_sprite.elapsed_time += GetFrameTime();
+    Sprite sprite = assets.ball_sprite;
+
+    int frame_map[10] = {0, 1, 2, 3, 4, 5, 4, 3, 2, 1};
+    int frame_index = static_cast<int>(sprite.elapsed_time / 0.1) % 10;
+    std::cout << frame_index << std::endl;
+    frame_index = frame_map[frame_index];
+
+    Rectangle source = {
+        .x = static_cast<float>(frame_index * sprite.frames.width / 6),
+        .y = 0,
+        .width = static_cast<float>(sprite.frames.width) / 6,
+        .height = static_cast<float>(sprite.frames.height),
+    };
+    const Rectangle destination = {
+        .x = dest_x,
+        .y = dest_y,
+        .width = cell_size,
+        .height = cell_size,
+    };
+
+    DrawTexturePro(sprite.frames, source, destination, { 0, 0 }, 0.0f, WHITE);
 }
 
-void draw_pause_menu()
+void draw_pause_menu(const Assets &assets)
 {
     ClearBackground(BLACK);
 
@@ -196,7 +191,7 @@ void draw_pause_menu()
         32.0f,
         WHITE,
         4.0f,
-        &menu_font
+        assets.menu_font
     };
     draw_text(paused_title);
 }
@@ -228,7 +223,7 @@ void animate_victory_menu()
     }
 }
 
-void draw_victory_menu()
+void draw_victory_menu(const Assets &assets)
 {
     animate_victory_menu();
 
@@ -244,7 +239,7 @@ void draw_victory_menu()
         100.0f,
         RED,
         4.0f,
-        &menu_font
+        assets.menu_font
     };
     draw_text(victory_title);
 
@@ -254,7 +249,7 @@ void draw_victory_menu()
         32.0f,
         WHITE,
         4.0f,
-        &menu_font
+        assets.menu_font
     };
     draw_text(victory_subtitle);
 }
